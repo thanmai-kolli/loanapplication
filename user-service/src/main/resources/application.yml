@@ -1,0 +1,31 @@
+# user-service configuration.
+# ${NAME:default} means: use the environment variable NAME, or the default if it isn't set.
+# Never write your real password in this file: it is committed to Git.
+
+spring:
+  application:
+    name: user-service
+
+  datasource:
+    # This service's own database. loan-application-service has a different one (loan_db).
+    url: ${USER_DB_URL:jdbc:mysql://localhost:3306/user_db?createDatabaseIfNotExist=true}
+    username: ${LOANAPP_DB_USERNAME:root}
+    password: ${LOANAPP_DB_PASSWORD:}
+
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: true
+    properties:
+      hibernate:
+        format_sql: true
+    open-in-view: false
+
+server:
+  # Override with the SERVER_PORT environment variable.
+  port: 8083
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+    operations-sorter: method

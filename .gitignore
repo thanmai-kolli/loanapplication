@@ -1,10 +1,10 @@
-/target/
-/.idea/
+target/
+.idea/
 *.iml
-/.vscode/
-/out/
+.vscode/
+out/
 *.log
 .DS_Store
 
-# Local settings that may hold a password
-/src/main/resources/application-local.yml
+# Local settings that may hold a password (in either service)
+**/src/main/resources/application-local.yml
