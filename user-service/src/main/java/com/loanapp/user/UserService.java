@@ -1,5 +1,7 @@
 package com.loanapp.user;
 
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -10,7 +12,8 @@ import org.springframework.transaction.annotation.Transactional;
  * repository. Each public method is one database transaction.
  *
  * Other services (loan-application-service) don't call this class: they call the REST API,
- * GET /api/users/{id}.
+ * GET /api/users/{id}. That call is cached in Redis (getUserProfile), because every loan
+ * application reads its user.
  */
 @Service
 public class UserService {
@@ -32,6 +35,20 @@ public class UserService {
         return repository.saveAndFlush(user);
     }
 
+    /**
+     * GET /api/users/{id}, with the cache-aside pattern done by Spring:
+     *   1. look in the cache "users" under key id;
+     *   2. found (cache hit)  -> return it, this method body doesn't run, no SQL;
+     *   3. not found (miss)   -> run the method (SELECT from MySQL), store the result, return it.
+     * A 404 throws an exception, so nothing is cached for unknown ids.
+     * The cached value is the response record, not the JPA entity: a plain, immutable copy.
+     */
+    @Cacheable(cacheNames = UserCacheConfig.USERS, key = "#id")
+    @Transactional(readOnly = true)
+    public UserResponse getUserProfile(long id) {
+        return UserResponse.from(getUserById(id));
+    }
+
     @Transactional(readOnly = true)
     public User getUserById(long id) {
         return repository.findById(id).orElseThrow(() -> new UserNotFoundException(id));
@@ -42,6 +59,8 @@ public class UserService {
         return repository.findAll(pageable);
     }
 
+    // The user changed, so the cached copy is wrong now: remove it. The next GET reads MySQL again.
+    @CacheEvict(cacheNames = UserCacheConfig.USERS, key = "#id")
     @Transactional
     public User updateUser(long id, UpdateUserRequest request) {
         User user = getUserById(id);
@@ -52,6 +71,7 @@ public class UserService {
         return repository.saveAndFlush(user);
     }
 
+    @CacheEvict(cacheNames = UserCacheConfig.USERS, key = "#id")
     @Transactional
     public void deleteUser(long id) {
         User user = getUserById(id);   // 404 if it doesn't exist

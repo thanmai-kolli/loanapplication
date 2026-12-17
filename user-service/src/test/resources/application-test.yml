@@ -8,3 +8,7 @@ spring:
       # Fresh tables at the start of every test run.
       ddl-auto: create
     show-sql: false
+  cache:
+    # Tests use an in-memory cache instead of Redis, so they don't need Docker.
+    # @Cacheable / @CacheEvict behave the same; only where the values are kept changes.
+    type: simple

@@ -21,6 +21,32 @@ spring:
         format_sql: true
     open-in-view: false
 
+  data:
+    redis:
+      # localhost:6379 = Redis from docker-compose. Override with REDIS_HOST / REDIS_PORT.
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      # Give up quickly when Redis is down, then read from MySQL instead (see UserCacheConfig).
+      timeout: 2s
+      connect-timeout: 2s
+
+  cache:
+    # Spring's cache abstraction stores the cached values in Redis.
+    type: redis
+
+# How long a cached user profile lives in Redis before it expires on its own.
+user-cache:
+  ttl: 10m
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: always
+
 server:
   # Override with the SERVER_PORT environment variable.
   port: 8083

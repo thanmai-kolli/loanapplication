@@ -38,10 +38,10 @@ public class UserController {
         return ResponseEntity.created(URI.create("/api/users/" + user.getId())).body(UserResponse.from(user));
     }
 
-    // GET /api/users/5
+    // GET /api/users/5  (served from the Redis cache after the first read)
     @GetMapping("/{id}")
     public UserResponse getUserById(@PathVariable long id) {
-        return UserResponse.from(userService.getUserById(id));
+        return userService.getUserProfile(id);
     }
 
     // GET /api/users?page=0&size=20&sort=fullName,asc
