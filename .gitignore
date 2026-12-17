@@ -6,5 +6,8 @@ out/
 *.log
 .DS_Store
 
-# Local settings that may hold a password (in either service)
+# Local settings that may hold a password (in any service)
 **/src/main/resources/application-local.yml
+
+# docker-compose reads the MySQL password from here (copy .env.example to .env)
+.env

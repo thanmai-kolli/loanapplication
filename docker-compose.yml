@@ -1,12 +1,38 @@
-# Local infrastructure for LoanApplication: Kafka, Kafka UI and Redis.
-#   Start:  docker compose up -d
-#   Stop:   docker compose down
+# The whole LoanApplication stack: MySQL, Kafka, Kafka UI, Redis and the three services.
 #
+#   First time:   copy .env.example to .env and set MYSQL_ROOT_PASSWORD
+#   Start all:    docker compose up -d --build
+#   See logs:     docker compose logs -f notification-service
+#   Stop:         docker compose down          (add -v to also delete the MySQL data)
+#
+#   Only the infrastructure, to run the services from IntelliJ instead:
+#                 docker compose up -d kafka kafka-ui redis
+#
+# Inside this network, containers find each other by service name (mysql, kafka, redis,
+# user-service ...), never "localhost": localhost inside a container is the container itself.
 # Kafka has two addresses:
 #   localhost:9092  for apps running on your PC (IntelliJ)
-#   kafka:29092     for containers inside this compose network (Kafka UI, and later the services)
+#   kafka:29092     for containers inside this network
 
 services:
+  mysql:
+    image: mysql:8.4
+    container_name: loanapp-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Copy .env.example to .env and set MYSQL_ROOT_PASSWORD}
+    # 3307 on your PC, so it doesn't clash with the MySQL you installed (3306).
+    ports:
+      - "3307:3306"
+    volumes:
+      # Keeps the data when the container is removed (docker compose down -v deletes it).
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+
   kafka:
     image: apache/kafka:3.9.1
     container_name: loanapp-kafka
@@ -62,3 +88,63 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+
+  user-service:
+    build: ./user-service
+    image: loanapp/user-service
+    container_name: loanapp-user-service
+    ports:
+      - "8083:8083"
+    environment:
+      USER_DB_URL: jdbc:mysql://mysql:3306/user_db?createDatabaseIfNotExist=true&allowPublicKeyRetrieval=true
+      LOANAPP_DB_USERNAME: root
+      LOANAPP_DB_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      REDIS_HOST: redis
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: on-failure
+
+  loan-application-service:
+    build: ./loan-application-service
+    image: loanapp/loan-application-service
+    container_name: loanapp-loan-application-service
+    ports:
+      - "8082:8082"
+    environment:
+      LOAN_DB_URL: jdbc:mysql://mysql:3306/loan_db?createDatabaseIfNotExist=true&allowPublicKeyRetrieval=true
+      LOANAPP_DB_USERNAME: root
+      LOANAPP_DB_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      USER_SERVICE_URL: http://user-service:8083
+    depends_on:
+      mysql:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      user-service:
+        condition: service_started
+    restart: on-failure
+
+  notification-service:
+    build: ./notification-service
+    image: loanapp/notification-service
+    container_name: loanapp-notification-service
+    ports:
+      - "8084:8084"
+    environment:
+      NOTIFICATION_DB_URL: jdbc:mysql://mysql:3306/notification_db?createDatabaseIfNotExist=true&allowPublicKeyRetrieval=true
+      LOANAPP_DB_USERNAME: root
+      LOANAPP_DB_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+    depends_on:
+      mysql:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    restart: on-failure
+
+volumes:
+  mysql-data:
