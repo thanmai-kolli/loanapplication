@@ -21,6 +21,36 @@ spring:
         format_sql: true
     open-in-view: false
 
+  kafka:
+    # localhost:9092 = Kafka from docker-compose. Override with KAFKA_BOOTSTRAP_SERVERS.
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      # The broker confirms only after every in-sync replica has the message.
+      acks: all
+      properties:
+        # Retries can't create duplicates or change the order.
+        enable.idempotence: true
+        # Don't hold an HTTP request for a minute when Kafka is down (default 60 s).
+        max.block.ms: 5000
+        request.timeout.ms: 5000
+        delivery.timeout.ms: 15000
+        # No Java class name in the message headers: notification-service has its own event class.
+        spring.json.add.type.headers: false
+
+loan-events:
+  topic: loan-status-changed
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: always
+
 server:
   # Override with the SERVER_PORT environment variable.
   port: 8082

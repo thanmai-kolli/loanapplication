@@ -1,0 +1,9 @@
+# Used only by the tests (@ActiveProfiles("test")). Overrides application.yml.
+spring:
+  datasource:
+    # A separate database, so tests never touch your real data.
+    url: ${NOTIFICATION_TEST_DB_URL:jdbc:mysql://localhost:3306/notification_db_test?createDatabaseIfNotExist=true}
+  jpa:
+    hibernate:
+      # Fresh tables at the start of every test run.
+      ddl-auto: create

@@ -8,3 +8,8 @@ spring:
       # Fresh tables at the start of every test run.
       ddl-auto: create
     show-sql: false
+  kafka:
+    admin:
+      # Most tests replace the publisher with a fake, so don't try to reach a broker to create topics.
+      # KafkaLoanEventPublisherTest gets its topic from @EmbeddedKafka.
+      auto-create: false

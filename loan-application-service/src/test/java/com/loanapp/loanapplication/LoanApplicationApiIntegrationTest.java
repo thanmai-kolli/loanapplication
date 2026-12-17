@@ -1,10 +1,13 @@
 package com.loanapp.loanapplication;
 
+import com.loanapp.events.LoanEventPublisher;
+import com.loanapp.events.LoanStatusChangedEvent;
 import com.loanapp.userclient.UserLookup;
 import com.loanapp.userclient.UserServiceUnavailableException;
 import com.loanapp.userclient.UserSummary;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -18,10 +21,13 @@ import org.springframework.test.web.servlet.ResultActions;
 import java.math.BigDecimal;
 import java.util.Optional;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.hasSize;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -30,9 +36,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * The loan service's API with MySQL, but WITHOUT user-service: @MockitoBean replaces the real
- * UserLookup (the HTTP client) with a fake whose answers each test chooses. So these tests run
- * even when user-service isn't started. RestUserLookupTest tests the HTTP client on its own.
+ * The loan service's API with MySQL, but WITHOUT user-service and Kafka: @MockitoBean replaces the
+ * real UserLookup (the HTTP client) and LoanEventPublisher (Kafka) with fakes. So these tests run
+ * even when user-service and Kafka aren't started. RestUserLookupTest tests the HTTP client and
+ * KafkaLoanEventPublisherTest tests the Kafka publishing on their own.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -48,9 +55,32 @@ class LoanApplicationApiIntegrationTest {
     @MockitoBean
     private UserLookup userLookup;
 
+    @MockitoBean
+    private LoanEventPublisher eventPublisher;
+
     @BeforeEach
     void startEmpty() {
         loanApplications.deleteAll();
+    }
+
+    @Test
+    void eachDecisionIsPublishedAsAnEvent() throws Exception {
+        long userId = givenUser(1, "50000");
+
+        MvcResult created = apply(userId, "1000000", 60, "CAR")
+                .andExpect(status().isCreated())
+                .andReturn();
+
+        ArgumentCaptor<LoanStatusChangedEvent> sent = ArgumentCaptor.forClass(LoanStatusChangedEvent.class);
+        verify(eventPublisher).publish(sent.capture());
+        LoanStatusChangedEvent event = sent.getValue();
+        assertThat(event.eventId()).isNotBlank();
+        assertThat(event.loanApplicationId()).isNotNull();
+        assertThat(created.getResponse().getHeader("Location")).endsWith("/" + event.loanApplicationId());
+        assertThat(event.userId()).isEqualTo(userId);
+        assertThat(event.applicantName()).isEqualTo("Test User");
+        assertThat(event.status()).isEqualTo("APPROVED");
+        assertThat(event.monthlyEmi()).isEqualByComparingTo("21493.90");
     }
 
     @Test
@@ -101,6 +131,7 @@ class LoanApplicationApiIntegrationTest {
 
         mockMvc.perform(get("/api/loan-applications"))
                 .andExpect(jsonPath("$.totalElements").value(0));
+        verifyNoInteractions(eventPublisher);
     }
 
     @Test

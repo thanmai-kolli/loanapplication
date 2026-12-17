@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  Aggregator only: lets IntelliJ open both services as one project and lets "mvn test" in this
-  folder build and test both. Each service is still its own Spring Boot app with its own pom.xml.
+  Aggregator only: lets IntelliJ open all services as one project and lets "mvn test" in this
+  folder build and test all of them. Each service is still its own Spring Boot app with its own pom.xml.
 -->
 <project xmlns="http://maven.apache.org/POM/4.0.0"
          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
@@ -17,5 +17,6 @@
     <modules>
         <module>user-service</module>
         <module>loan-application-service</module>
+        <module>notification-service</module>
     </modules>
 </project>

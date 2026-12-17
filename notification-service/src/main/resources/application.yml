@@ -1,0 +1,68 @@
+# notification-service configuration.
+# ${NAME:default} means: use the environment variable NAME, or the default if it isn't set.
+# Never write your real password in this file: it is committed to Git.
+
+spring:
+  application:
+    name: notification-service
+
+  datasource:
+    # This service's own database.
+    url: ${NOTIFICATION_DB_URL:jdbc:mysql://localhost:3306/notification_db?createDatabaseIfNotExist=true}
+    username: ${LOANAPP_DB_USERNAME:root}
+    password: ${LOANAPP_DB_PASSWORD:}
+
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: false
+    open-in-view: false
+
+  kafka:
+    # localhost:9092 = Kafka from docker-compose. Override with KAFKA_BOOTSTRAP_SERVERS.
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      group-id: notification-service
+      # A new consumer group starts from the oldest message, so nothing sent before the first start is missed.
+      auto-offset-reset: earliest
+      # Spring commits the offset itself, only after the listener has finished (at-least-once).
+      enable-auto-commit: false
+      # Messages are read as plain text (the JSON string). LoanStatusListener turns the text into an event,
+      # so a message that isn't valid JSON is just another error the error handler can deal with.
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    producer:
+      # Used only to copy failed messages to the dead-letter topic, unchanged, as text.
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      properties:
+        # Fail within seconds instead of waiting up to 2 minutes when Kafka can't be reached.
+        max.block.ms: 5000
+        request.timeout.ms: 5000
+        delivery.timeout.ms: 10000
+    listener:
+      # Commit the offset after each message.
+      ack-mode: record
+      # 3 consumer threads for the 3 partitions.
+      concurrency: 3
+
+loan-events:
+  topic: loan-status-changed
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: always
+
+server:
+  # Override with the SERVER_PORT environment variable.
+  port: 8084
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+    operations-sorter: method
